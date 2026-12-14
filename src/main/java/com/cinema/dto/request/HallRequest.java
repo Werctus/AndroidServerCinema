@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+import java.util.List;
 import java.util.Set;
 
 @Data
@@ -22,6 +23,16 @@ public class HallRequest {
 
     private String description;
 
-    // Номера рядов с VIP-местами (необязательно)
+    // Номера рядов с VIP-местами (для упрощённого создания)
     private Set<Integer> vipRows;
+
+    // Пользовательская схема мест из конструктора (STANDARD, VIP)
+    private List<SeatConfig> seats;
+
+    @Data
+    public static class SeatConfig {
+        private Integer rowNumber;
+        private Integer seatNumber;
+        private String seatType; // STANDARD, VIP
+    }
 }

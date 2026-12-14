@@ -59,6 +59,12 @@ public class AdminController {
             @RequestParam UserRole role) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new BusinessLogicException("Пользователь не найден"));
+
+        if (user.getRole() == UserRole.ADMIN && role != UserRole.ADMIN
+                && userRepository.findByRole(UserRole.ADMIN).size() <= 1) {
+            throw new BusinessLogicException("Нельзя снять роль с единственного администратора системы");
+        }
+
         user.setRole(role);
         userRepository.save(user);
 
@@ -73,10 +79,14 @@ public class AdminController {
 
     @DeleteMapping("/users/{id}")
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
-        if (!userRepository.existsById(id)) {
-            throw new BusinessLogicException("Пользователь не найден");
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new BusinessLogicException("Пользователь не найден"));
+
+        if (user.getRole() == UserRole.ADMIN && userRepository.findByRole(UserRole.ADMIN).size() <= 1) {
+            throw new BusinessLogicException("Нельзя удалить единственного администратора системы");
         }
-        userRepository.deleteById(id);
+
+        userRepository.delete(user);
         return ResponseEntity.noContent().build();
     }
 
@@ -119,22 +129,37 @@ public class AdminController {
             throw new BusinessLogicException("Зал с таким названием уже существует");
         }
 
-        int capacity = request.getRowsCount() * request.getSeatsPerRow();
-        Hall hall = new Hall(request.getName(), capacity);
+        Hall hall = new Hall(request.getName(), 0);
         hall.setDescription(request.getDescription());
         hall.setIsActive(true);
 
-        List<Seat> seats = new ArrayList<>(capacity);
-        Set<Integer> vipRows = request.getVipRows() != null ? request.getVipRows() : Set.of();
-
-        for (int row = 1; row <= request.getRowsCount(); row++) {
-            String seatType = vipRows.contains(row) ? "VIP" : "STANDARD";
-            for (int seatNum = 1; seatNum <= request.getSeatsPerRow(); seatNum++) {
-                Seat seat = new Seat(hall, row, seatNum);
-                seat.setSeatType(seatType);
+        List<Seat> seats = new ArrayList<>();
+        if (request.getSeats() != null && !request.getSeats().isEmpty()) {
+            for (HallRequest.SeatConfig sc : request.getSeats()) {
+                if ("EMPTY".equalsIgnoreCase(sc.getSeatType())) {
+                    continue;
+                }
+                Seat seat = new Seat(hall, sc.getRowNumber(), sc.getSeatNumber());
+                seat.setSeatType("VIP".equalsIgnoreCase(sc.getSeatType()) ? "VIP" : "STANDARD");
                 seats.add(seat);
             }
+        } else {
+            Set<Integer> vipRows = request.getVipRows() != null ? request.getVipRows() : Set.of();
+            for (int row = 1; row <= request.getRowsCount(); row++) {
+                String seatType = vipRows.contains(row) ? "VIP" : "STANDARD";
+                for (int seatNum = 1; seatNum <= request.getSeatsPerRow(); seatNum++) {
+                    Seat seat = new Seat(hall, row, seatNum);
+                    seat.setSeatType(seatType);
+                    seats.add(seat);
+                }
+            }
         }
+
+        if (seats.isEmpty()) {
+            throw new BusinessLogicException("В зале должно быть хотя бы одно посадочное место");
+        }
+
+        hall.setCapacity(seats.size());
         hall.setSeats(seats);
 
         Hall saved = hallRepository.save(hall);

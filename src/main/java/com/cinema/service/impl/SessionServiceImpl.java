@@ -68,6 +68,10 @@ public class SessionServiceImpl implements SessionService {
 
         // 3. Создание и сохранение
         Session session = new Session(movie, hall, request.getStartTime(), request.getPrice());
+        session.setVipPrice(request.getVipPrice());
+        if (request.getVipSeatIds() != null) {
+            session.setVipSeatIds(new java.util.HashSet<>(request.getVipSeatIds()));
+        }
         session.setFormat(request.getFormat() != null ? request.getFormat() : "2D");
 
         return mapToResponse(sessionRepository.save(session));
@@ -107,6 +111,10 @@ public class SessionServiceImpl implements SessionService {
         session.setHall(hall);
         session.setStartTime(request.getStartTime());
         session.setPrice(request.getPrice());
+        session.setVipPrice(request.getVipPrice());
+        if (request.getVipSeatIds() != null) {
+            session.setVipSeatIds(new java.util.HashSet<>(request.getVipSeatIds()));
+        }
         if (request.getFormat() != null) {
             session.setFormat(request.getFormat());
         }
@@ -156,18 +164,26 @@ public class SessionServiceImpl implements SessionService {
                 .map(bs -> bs.getSeat().getId())
                 .collect(Collectors.toSet());
 
+        Set<Long> sessionVipIds = session.getVipSeatIds() != null ? session.getVipSeatIds() : Set.of();
+
         List<SessionSeatsResponse.SeatDto> seatDtos = seats.stream()
                 .map(seat -> {
                     boolean isAvailable = !occupiedSeatIds.contains(seat.getId());
-                    BigDecimal price = "VIP".equalsIgnoreCase(seat.getSeatType())
-                            ? session.getPrice().multiply(new BigDecimal("1.5"))
+                    boolean isVip = !sessionVipIds.isEmpty()
+                            ? sessionVipIds.contains(seat.getId())
+                            : "VIP".equalsIgnoreCase(seat.getSeatType());
+
+                    BigDecimal price = isVip
+                            ? (session.getVipPrice() != null
+                                ? session.getVipPrice()
+                                : session.getPrice().multiply(new BigDecimal("1.5")))
                             : session.getPrice();
 
                     return SessionSeatsResponse.SeatDto.builder()
                             .id(seat.getId())
                             .rowNumber(seat.getRowNumber())
                             .seatNumber(seat.getSeatNumber())
-                            .seatType(seat.getSeatType() != null ? seat.getSeatType() : "STANDARD")
+                            .seatType(isVip ? "VIP" : "STANDARD")
                             .price(price)
                             .isAvailable(isAvailable)
                             .build();

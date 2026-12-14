@@ -5,6 +5,8 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Data
@@ -28,6 +30,14 @@ public class Session {
 
     @Column(nullable = false)
     private BigDecimal price;
+
+    @Column(name = "vip_price")
+    private BigDecimal vipPrice;
+
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "session_vip_seats", joinColumns = @JoinColumn(name = "session_id"))
+    @Column(name = "seat_id")
+    private Set<Long> vipSeatIds = new HashSet<>();
 
     private String format = "2D"; // 2D, 3D, IMAX
 

@@ -1,5 +1,6 @@
 package com.cinema.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -36,6 +37,7 @@ public class SessionSeatsResponse {
         private Integer seatNumber;
         private String seatType; // STANDARD, VIP
         private BigDecimal price;
+        @JsonProperty("isAvailable")
         private boolean isAvailable; // true = свободно, false = занято/забронировано
     }
 }

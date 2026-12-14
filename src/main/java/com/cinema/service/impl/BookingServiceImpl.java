@@ -77,9 +77,15 @@ public class BookingServiceImpl implements BookingService {
             Seat seat = seatRepository.findById(seatId)
                     .orElseThrow(() -> new BusinessLogicException("Место не найдено"));
 
-            // Фиксируем цену на момент бронирования (учитываем наценку для VIP)
-            BigDecimal seatPrice = "VIP".equalsIgnoreCase(seat.getSeatType())
-                    ? session.getPrice().multiply(new BigDecimal("1.5"))
+            // Фиксируем цену на момент бронирования (учитываем VIP-места сеанса или зала)
+            boolean isVip = (session.getVipSeatIds() != null && !session.getVipSeatIds().isEmpty())
+                    ? session.getVipSeatIds().contains(seat.getId())
+                    : "VIP".equalsIgnoreCase(seat.getSeatType());
+
+            BigDecimal seatPrice = isVip
+                    ? (session.getVipPrice() != null
+                        ? session.getVipPrice()
+                        : session.getPrice().multiply(new BigDecimal("1.5")))
                     : session.getPrice();
 
             BookedSeat bookedSeat = new BookedSeat(booking, seat, seatPrice);
