@@ -166,6 +166,68 @@ public class AdminController {
         return ResponseEntity.status(HttpStatus.CREATED).body(mapHallToResponse(saved));
     }
 
+    @PutMapping("/halls/{id}")
+    @Transactional
+    public ResponseEntity<HallResponse> updateHall(
+            @PathVariable Long id,
+            @Valid @RequestBody HallRequest request) {
+        Hall hall = hallRepository.findById(id)
+                .orElseThrow(() -> new BusinessLogicException("Зал не найден"));
+
+        hallRepository.findByName(request.getName())
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> {
+                    throw new BusinessLogicException("Зал с таким названием уже существует");
+                });
+
+        hall.setName(request.getName());
+        hall.setDescription(request.getDescription());
+
+        if (request.getSeats() != null && !request.getSeats().isEmpty()) {
+            List<Seat> existingSeats = hall.getSeats();
+            List<Seat> updatedSeats = new ArrayList<>();
+
+            for (HallRequest.SeatConfig sc : request.getSeats()) {
+                if ("EMPTY".equalsIgnoreCase(sc.getSeatType())) {
+                    continue;
+                }
+                String targetType = "VIP".equalsIgnoreCase(sc.getSeatType()) ? "VIP" : "STANDARD";
+                Seat existing = existingSeats.stream()
+                        .filter(s -> s.getRowNumber().equals(sc.getRowNumber())
+                                && s.getSeatNumber().equals(sc.getSeatNumber()))
+                        .findFirst()
+                        .orElse(null);
+
+                if (existing != null) {
+                    existing.setSeatType(targetType);
+                    updatedSeats.add(existing);
+                } else {
+                    Seat newSeat = new Seat(hall, sc.getRowNumber(), sc.getSeatNumber());
+                    newSeat.setSeatType(targetType);
+                    updatedSeats.add(newSeat);
+                }
+            }
+
+            if (updatedSeats.isEmpty()) {
+                throw new BusinessLogicException("В зале должно быть хотя бы одно посадочное место");
+            }
+
+            existingSeats.clear();
+            existingSeats.addAll(updatedSeats);
+            hall.setCapacity(updatedSeats.size());
+        }
+
+        return ResponseEntity.ok(mapHallToResponse(hallRepository.save(hall)));
+    }
+
+    @PutMapping("/halls/{id}/toggle")
+    public ResponseEntity<HallResponse> toggleHallStatus(@PathVariable Long id) {
+        Hall hall = hallRepository.findById(id)
+                .orElseThrow(() -> new BusinessLogicException("Зал не найден"));
+        hall.setIsActive(!Boolean.TRUE.equals(hall.getIsActive()));
+        return ResponseEntity.ok(mapHallToResponse(hallRepository.save(hall)));
+    }
+
     @DeleteMapping("/halls/{id}")
     public ResponseEntity<Void> deleteHall(@PathVariable Long id) {
         Hall hall = hallRepository.findById(id)

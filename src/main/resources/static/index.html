@@ -207,7 +207,7 @@
                 <h2>Список фильмов</h2>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>ID</th><th>Название</th><th>Длит.</th><th>Рейтинг</th><th>Прокат</th><th>Жанры</th><th>Действия</th></tr></thead>
+                        <thead><tr><th>Название</th><th>Длит.</th><th>Рейтинг</th><th>Прокат</th><th>Жанры</th><th>Действия</th></tr></thead>
                         <tbody id="moviesTableBody"></tbody>
                     </table>
                 </div>
@@ -217,8 +217,9 @@
         <!-- Вкладка: Сеансы -->
         <div id="tab-sessions" class="tab-panel hidden">
             <div class="card">
-                <h2>Добавить сеанс</h2>
+                <h2 id="sessionFormTitle">Добавить сеанс</h2>
                 <form id="sessionForm">
+                    <input type="hidden" id="editSessionId">
                     <div class="form-grid">
                         <div><label>Фильм *</label><select id="sMovie" required onchange="updateSessionEndTimePreview()"></select></div>
                         <div><label>Зал *</label><select id="sHall" required onchange="loadSessionHallPreview()"></select></div>
@@ -243,7 +244,8 @@
                         </div>
                     </div>
 
-                    <button type="submit" class="btn-primary">Создать сеанс</button>
+                    <button type="submit" class="btn-primary">Сохранить сеанс</button>
+                    <button type="button" class="btn-secondary hidden" id="cancelSessionEditBtn" onclick="resetSessionForm()">Отмена</button>
                 </form>
             </div>
             <div class="card">
@@ -254,7 +256,7 @@
                 </div>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>ID</th><th>Фильм</th><th>Зал</th><th>Начало</th><th>Окончание</th><th>Формат</th><th>Цена</th><th>Действия</th></tr></thead>
+                        <thead><tr><th>Фильм</th><th>Зал</th><th>Начало</th><th>Окончание</th><th>Формат</th><th>Обычная цена</th><th>Цена VIP</th><th>Действия</th></tr></thead>
                         <tbody id="sessionsTableBody"></tbody>
                     </table>
                 </div>
@@ -264,8 +266,9 @@
         <!-- Вкладка: Залы (ADMIN) -->
         <div id="tab-halls" class="tab-panel hidden">
             <div class="card">
-                <h2>Конструктор зала</h2>
+                <h2 id="hallFormTitle">Конструктор зала</h2>
                 <form id="hallForm">
+                    <input type="hidden" id="editHallId">
                     <div class="form-grid">
                         <div><label>Название зала *</label><input id="hName" required placeholder="Например: Зал 1 (IMAX)"></div>
                         <div><label>Рядов *</label><input type="number" id="hRows" min="1" max="25" value="6" required onchange="buildHallBuilderGrid()"></div>
@@ -288,14 +291,15 @@
                         <div id="hallBuilderGrid"></div>
                     </div>
 
-                    <button type="submit" class="btn-primary">Создать зал</button>
+                    <button type="submit" class="btn-primary">Сохранить зал</button>
+                    <button type="button" class="btn-secondary hidden" id="cancelHallEditBtn" onclick="resetHallForm()">Отмена</button>
                 </form>
             </div>
             <div class="card">
                 <h2>Справочник залов</h2>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>ID</th><th>Название</th><th>Вместимость</th><th>Статус</th><th>Действия</th></tr></thead>
+                        <thead><tr><th>Название</th><th>Вместимость</th><th>Статус</th><th>Действия</th></tr></thead>
                         <tbody id="hallsTableBody"></tbody>
                     </table>
                 </div>
@@ -315,7 +319,7 @@
                 <h2>Справочник жанров</h2>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>ID</th><th>Название</th><th>Действия</th></tr></thead>
+                        <thead><tr><th>Название</th><th>Действия</th></tr></thead>
                         <tbody id="genresTableBody"></tbody>
                     </table>
                 </div>
@@ -328,7 +332,7 @@
                 <h2>Управление пользователями</h2>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>ID</th><th>Email</th><th>Имя</th><th>Роль</th><th>Действия</th></tr></thead>
+                        <thead><tr><th>Email</th><th>Имя</th><th>Роль</th><th>Действия</th></tr></thead>
                         <tbody id="usersTableBody"></tbody>
                     </table>
                 </div>
@@ -356,6 +360,8 @@
     const TOKEN_KEY = "cinema_web_token";
     const USER_KEY = "cinema_web_user";
     let cachedMovies = [];
+    let cachedSessions = [];
+    let cachedHallsAdmin = [];
     let cachedGenres = [];
     let selectedGenreIds = new Set();
     let isMovieFormDirty = false;
@@ -533,7 +539,6 @@
         if (tbody) {
             tbody.innerHTML = cachedGenres.map(g => `
                 <tr>
-                    <td>${g.id}</td>
                     <td>${g.name}</td>
                     <td><button class="btn-danger" onclick="deleteGenre(${g.id})">Удалить</button></td>
                 </tr>
@@ -546,7 +551,6 @@
         const tbody = document.getElementById("moviesTableBody");
         tbody.innerHTML = cachedMovies.map(m => `
             <tr>
-                <td>${m.id}</td>
                 <td><b>${m.title}</b></td>
                 <td>${m.duration} мин</td>
                 <td>${m.ageRating || "-"}</td>
@@ -578,7 +582,7 @@
         const m = cachedMovies.find(x => x.id === id);
         if (!m) return;
         document.getElementById("editMovieId").value = m.id;
-        document.getElementById("movieFormTitle").textContent = "Редактировать фильм #" + m.id;
+        document.getElementById("movieFormTitle").textContent = "Редактировать фильм «" + m.title + "»";
         document.getElementById("mTitle").value = m.title;
         document.getElementById("mDuration").value = m.duration;
         document.getElementById("mAge").value = m.ageRating || "";
@@ -636,7 +640,7 @@
     });
 
     async function deleteMovie(id) {
-        if (!confirm("Удалить фильм #" + id + "?")) return;
+        if (!confirm("Удалить выбранный фильм?")) return;
         try {
             await apiFetch("/api/manager/movies/" + id, { method: "DELETE" });
             showAlert("Фильм удалён");
@@ -723,23 +727,58 @@
     async function loadSessions() {
         const movieId = document.getElementById("filterSessionMovie").value;
         if (!movieId) return;
-        const sessions = await apiFetch(`/api/public/movies/${movieId}/sessions`);
-        document.getElementById("sessionsTableBody").innerHTML = sessions.map(s => `
+        cachedSessions = await apiFetch(`/api/public/movies/${movieId}/sessions`);
+        document.getElementById("sessionsTableBody").innerHTML = cachedSessions.map(s => `
             <tr>
-                <td>${s.id}</td>
                 <td>${s.movieTitle}</td>
                 <td>${s.hallName}</td>
                 <td>${s.startTime.replace("T", " ").slice(0, 16)}</td>
                 <td>${s.endTime ? s.endTime.replace("T", " ").slice(0, 16) : "-"}</td>
                 <td>${s.format}</td>
                 <td>${s.price} ₽</td>
-                <td><button class="btn-danger" onclick="deleteSession(${s.id})">Удалить</button></td>
+                <td>${s.vipPrice != null ? s.vipPrice + " ₽" : "-"}</td>
+                <td>
+                    <button class="btn-secondary" onclick="editSession(${s.id})">Ред.</button>
+                    <button class="btn-danger" onclick="deleteSession(${s.id})">Удалить</button>
+                </td>
             </tr>
         `).join("");
     }
 
+    async function editSession(id) {
+        const s = cachedSessions.find(x => x.id === id);
+        if (!s) return;
+        document.getElementById("editSessionId").value = s.id;
+        document.getElementById("sessionFormTitle").textContent = "Редактировать сеанс («" + s.movieTitle + "»)";
+        if (s.movieId) document.getElementById("sMovie").value = s.movieId;
+        if (s.hallId) {
+            document.getElementById("sHall").value = s.hallId;
+            await loadSessionHallPreview();
+            if (s.vipSeatIds && s.vipSeatIds.length) {
+                sessionVipSeatIds = new Set(s.vipSeatIds);
+                renderSessionHallPreview();
+            }
+        }
+        document.getElementById("sStart").value = s.startTime.slice(0, 16);
+        document.getElementById("sFormat").value = s.format || "2D";
+        document.getElementById("sPrice").value = s.price;
+        document.getElementById("sVipPrice").value = s.vipPrice != null ? s.vipPrice : "";
+        updateSessionEndTimePreview();
+        document.getElementById("cancelSessionEditBtn").classList.remove("hidden");
+    }
+
+    function resetSessionForm() {
+        document.getElementById("sessionForm").reset();
+        document.getElementById("editSessionId").value = "";
+        document.getElementById("sessionFormTitle").textContent = "Добавить сеанс";
+        document.getElementById("cancelSessionEditBtn").classList.add("hidden");
+        document.getElementById("sEndTimePreview").value = "";
+        loadSessionHallPreview();
+    }
+
     document.getElementById("sessionForm").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const id = document.getElementById("editSessionId").value;
         const vipVal = document.getElementById("sVipPrice").value;
         const payload = {
             movieId: Number(document.getElementById("sMovie").value),
@@ -751,15 +790,21 @@
             format: document.getElementById("sFormat").value
         };
         try {
-            await apiFetch("/api/manager/sessions", { method: "POST", body: JSON.stringify(payload) });
-            showAlert("Сеанс создан");
+            if (id) {
+                await apiFetch("/api/manager/sessions/" + id, { method: "PUT", body: JSON.stringify(payload) });
+                showAlert("Сеанс обновлён");
+            } else {
+                await apiFetch("/api/manager/sessions", { method: "POST", body: JSON.stringify(payload) });
+                showAlert("Сеанс создан");
+            }
+            resetSessionForm();
             document.getElementById("filterSessionMovie").value = payload.movieId;
             await loadSessions();
         } catch (err) { showAlert(err.message, true); }
     });
 
     async function deleteSession(id) {
-        if (!confirm("Удалить сеанс #" + id + "?")) return;
+        if (!confirm("Удалить выбранный сеанс?")) return;
         try {
             await apiFetch("/api/manager/sessions/" + id, { method: "DELETE" });
             showAlert("Сеанс удалён");
@@ -836,20 +881,57 @@
     function paintColumn(c) { hallGridData.forEach(row => row[c] = hallBrush); renderHallBuilderGrid(); }
 
     async function loadHallsAdmin() {
-        const halls = await apiFetch("/api/admin/halls");
-        document.getElementById("hallsTableBody").innerHTML = halls.map(h => `
+        cachedHallsAdmin = await apiFetch("/api/admin/halls");
+        document.getElementById("hallsTableBody").innerHTML = cachedHallsAdmin.map(h => `
             <tr>
-                <td>${h.id}</td>
-                <td>${h.name}</td>
+                <td><b>${h.name}</b></td>
                 <td>${h.capacity}</td>
                 <td>${h.isActive ? "Активен" : "Отключён"}</td>
-                <td>${h.isActive ? `<button class="btn-danger" onclick="deleteHall(${h.id})">Отключить</button>` : ""}</td>
+                <td>
+                    <button class="btn-secondary" onclick="editHall(${h.id})">Ред.</button>
+                    <button class="${h.isActive ? "btn-danger" : "btn-primary"}" onclick="toggleHallStatus(${h.id})">${h.isActive ? "Отключить" : "Включить"}</button>
+                </td>
             </tr>
         `).join("");
     }
 
+    async function editHall(id) {
+        const h = cachedHallsAdmin.find(x => x.id === id);
+        if (!h) return;
+        const seats = await apiFetch(`/api/manager/halls/${id}/seats`);
+        document.getElementById("editHallId").value = h.id;
+        document.getElementById("hallFormTitle").textContent = "Редактировать зал «" + h.name + "»";
+        document.getElementById("hName").value = h.name;
+
+        const maxRow = seats.length ? Math.max(...seats.map(s => s.rowNumber)) : 6;
+        const maxCol = seats.length ? Math.max(...seats.map(s => s.seatNumber)) : 10;
+        document.getElementById("hRows").value = maxRow;
+        document.getElementById("hSeats").value = maxCol;
+
+        hallGridData = Array.from({ length: maxRow }, (_, r) =>
+            Array.from({ length: maxCol }, (_, c) => {
+                const found = seats.find(s => s.rowNumber === r + 1 && s.seatNumber === c + 1);
+                return found ? found.seatType : "EMPTY";
+            })
+        );
+        renderHallBuilderGrid();
+        document.getElementById("cancelHallEditBtn").classList.remove("hidden");
+    }
+
+    function resetHallForm() {
+        document.getElementById("editHallId").value = "";
+        document.getElementById("hallFormTitle").textContent = "Конструктор зала";
+        document.getElementById("hName").value = "";
+        document.getElementById("hRows").value = 6;
+        document.getElementById("hSeats").value = 10;
+        document.getElementById("cancelHallEditBtn").classList.add("hidden");
+        hallGridData = [];
+        buildHallBuilderGrid();
+    }
+
     document.getElementById("hallForm").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const id = document.getElementById("editHallId").value;
         const seats = [];
         hallGridData.forEach((row, rIdx) => {
             row.forEach((type, cIdx) => {
@@ -865,19 +947,23 @@
             seats
         };
         try {
-            await apiFetch("/api/admin/halls", { method: "POST", body: JSON.stringify(payload) });
-            showAlert("Зал и схема мест созданы");
-            document.getElementById("hName").value = "";
-            buildHallBuilderGrid();
+            if (id) {
+                await apiFetch("/api/admin/halls/" + id, { method: "PUT", body: JSON.stringify(payload) });
+                showAlert("Зал обновлён");
+            } else {
+                await apiFetch("/api/admin/halls", { method: "POST", body: JSON.stringify(payload) });
+                showAlert("Зал и схема мест созданы");
+            }
+            resetHallForm();
             await loadHallsAdmin();
             await loadHallsForManager();
         } catch (err) { showAlert(err.message, true); }
     });
 
-    async function deleteHall(id) {
+    async function toggleHallStatus(id) {
         try {
-            await apiFetch("/api/admin/halls/" + id, { method: "DELETE" });
-            showAlert("Зал отключён");
+            await apiFetch(`/api/admin/halls/${id}/toggle`, { method: "PUT" });
+            showAlert("Статус зала изменён");
             await loadHallsAdmin();
             await loadHallsForManager();
         } catch (err) { showAlert(err.message, true); }
@@ -907,7 +993,6 @@
         const roles = ["USER", "CASHIER", "MANAGER", "ADMIN"];
         document.getElementById("usersTableBody").innerHTML = users.map(u => `
             <tr>
-                <td>${u.id}</td>
                 <td>${u.email}</td>
                 <td>${[u.firstName, u.lastName].filter(Boolean).join(" ") || "-"}</td>
                 <td>
@@ -923,7 +1008,7 @@
     async function changeUserRole(id, role) {
         try {
             await apiFetch(`/api/admin/users/${id}/role?role=${role}`, { method: "PUT" });
-            showAlert("Роль пользователя #" + id + " изменена на " + role);
+            showAlert("Роль пользователя изменена на " + role);
         } catch (err) {
             showAlert(err.message, true);
             await loadUsers();
@@ -931,7 +1016,7 @@
     }
 
     async function deleteUser(id) {
-        if (!confirm("Удалить пользователя #" + id + "?")) return;
+        if (!confirm("Удалить выбранного пользователя?")) return;
         try {
             await apiFetch("/api/admin/users/" + id, { method: "DELETE" });
             showAlert("Пользователь удалён");

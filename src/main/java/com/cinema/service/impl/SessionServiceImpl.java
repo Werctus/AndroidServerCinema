@@ -231,13 +231,21 @@ public class SessionServiceImpl implements SessionService {
                     ? session.getStartTime().plusMinutes(session.getMovie().getDuration())
                     : null);
 
+        BigDecimal computedVipPrice = session.getVipPrice() != null
+                ? session.getVipPrice()
+                : (session.getPrice() != null ? session.getPrice().multiply(new BigDecimal("1.5")) : null);
+
         return SessionResponse.builder()
                 .id(session.getId())
+                .movieId(session.getMovie().getId())
                 .movieTitle(session.getMovie().getTitle())
+                .hallId(session.getHall().getId())
                 .hallName(session.getHall().getName())
                 .startTime(session.getStartTime())
                 .endTime(computedEndTime)
                 .price(session.getPrice())
+                .vipPrice(computedVipPrice)
+                .vipSeatIds(session.getVipSeatIds() != null ? new java.util.HashSet<>(session.getVipSeatIds()) : Set.of())
                 .format(session.getFormat())
                 .duration(session.getMovie().getDuration())
                 .build();
