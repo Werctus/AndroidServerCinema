@@ -68,6 +68,7 @@ public class SessionServiceImpl implements SessionService {
 
         // 3. Создание и сохранение
         Session session = new Session(movie, hall, request.getStartTime(), request.getPrice());
+        session.setEndTime(endTime);
         session.setVipPrice(request.getVipPrice());
         if (request.getVipSeatIds() != null) {
             session.setVipSeatIds(new java.util.HashSet<>(request.getVipSeatIds()));
@@ -110,6 +111,7 @@ public class SessionServiceImpl implements SessionService {
         session.setMovie(movie);
         session.setHall(hall);
         session.setStartTime(request.getStartTime());
+        session.setEndTime(endTime);
         session.setPrice(request.getPrice());
         session.setVipPrice(request.getVipPrice());
         if (request.getVipSeatIds() != null) {
@@ -223,11 +225,18 @@ public class SessionServiceImpl implements SessionService {
     }
 
     private SessionResponse mapToResponse(Session session) {
+        LocalDateTime computedEndTime = session.getEndTime() != null
+                ? session.getEndTime()
+                : (session.getStartTime() != null && session.getMovie() != null && session.getMovie().getDuration() != null
+                    ? session.getStartTime().plusMinutes(session.getMovie().getDuration())
+                    : null);
+
         return SessionResponse.builder()
                 .id(session.getId())
                 .movieTitle(session.getMovie().getTitle())
                 .hallName(session.getHall().getName())
                 .startTime(session.getStartTime())
+                .endTime(computedEndTime)
                 .price(session.getPrice())
                 .format(session.getFormat())
                 .duration(session.getMovie().getDuration())

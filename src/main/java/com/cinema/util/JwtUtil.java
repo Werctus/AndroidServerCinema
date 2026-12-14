@@ -26,9 +26,14 @@ public class JwtUtil {
     }
 
     public String generateToken(Long userId, String email, String role) {
+        return generateToken(userId, email, role, 0);
+    }
+
+    public String generateToken(Long userId, String email, String role, Integer tokenVersion) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("id", userId);
         claims.put("role", role);
+        claims.put("ver", tokenVersion != null ? tokenVersion : 0);
 
         return Jwts.builder()
                 .claims(claims)
@@ -37,6 +42,10 @@ public class JwtUtil {
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(getSigningKey())
                 .compact();
+    }
+
+    public Integer extractTokenVersion(String token) {
+        return extractClaim(token, claims -> claims.get("ver", Integer.class));
     }
 
     public String extractEmail(String token) {

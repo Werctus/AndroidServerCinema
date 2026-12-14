@@ -12,6 +12,8 @@ target/
 .idea/
 *.iml
 *.ipr
+*.bkp
+*.drawio
 *.properties
 
 ### Eclipse ###

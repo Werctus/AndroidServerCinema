@@ -12,6 +12,7 @@ public class SessionResponse {
     private String movieTitle;
     private String hallName;
     private LocalDateTime startTime; // Начало сеанса
+    private LocalDateTime endTime;   // Окончание сеанса
     private BigDecimal price;
     private String format;
     private Integer duration; // Нужно для расчета конца сеанса

@@ -1,5 +1,7 @@
 package com.cinema.config;
 
+import com.cinema.entity.User;
+import com.cinema.repository.UserRepository;
 import com.cinema.util.JwtUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -22,6 +24,7 @@ import java.util.Collections;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
+    private final UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(
@@ -44,15 +47,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 if (jwtUtil.isTokenValid(jwt, userEmail)) {
-                    var authorities = Collections.singletonList(
-                            new SimpleGrantedAuthority("ROLE_" + userRole) // Важно: префикс ROLE_
-                    );
+                    Integer tokenVer = jwtUtil.extractTokenVersion(jwt);
+                    User user = userRepository.findByEmail(userEmail).orElse(null);
+                    boolean versionMatches = user != null
+                            && (tokenVer == null || tokenVer.equals(user.getTokenVersion()));
 
-                    var authToken = new UsernamePasswordAuthenticationToken(
-                            userEmail, null, authorities);
+                    if (versionMatches) {
+                        var authorities = Collections.singletonList(
+                                new SimpleGrantedAuthority("ROLE_" + userRole) // Важно: префикс ROLE_
+                        );
 
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                        var authToken = new UsernamePasswordAuthenticationToken(
+                                userEmail, null, authorities);
+
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
+                    }
                 }
             }
         } catch (Exception e) {

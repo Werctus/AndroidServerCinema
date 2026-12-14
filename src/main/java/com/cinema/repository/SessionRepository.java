@@ -20,9 +20,8 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
     List<Session> findByHallId(Long hallId);
 
     // Проверка пересечения времени в том же зале
-    // Возвращает список сеансов, которые пересекаются с указанным временем
     @Query("SELECT s FROM Session s WHERE s.hall.id = :hallId " +
-            "AND s.startTime < :endTime AND s.startTime + CAST(s.movie.duration AS duration) > :startTime")
+            "AND s.startTime < :endTime AND COALESCE(s.endTime, s.startTime) > :startTime")
     List<Session> findOverlappingSessions(
             @Param("hallId") Long hallId,
             @Param("startTime") LocalDateTime startTime,

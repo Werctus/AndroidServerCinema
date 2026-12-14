@@ -199,7 +199,8 @@
                         <textarea id="mDescription" class="auto-resize" placeholder="Синопсис фильма..."></textarea>
                     </div>
                     <button type="submit" class="btn-primary">Сохранить фильм</button>
-                    <button type="button" class="btn-secondary hidden" id="cancelMovieEditBtn" onclick="resetMovieForm()">Отмена</button>
+                    <button type="button" class="btn-secondary" id="clearMovieBtn" onclick="confirmClearMovieForm()">Очистить</button>
+                    <button type="button" class="btn-secondary hidden" id="cancelMovieEditBtn" onclick="confirmClearMovieForm()">Отмена</button>
                 </form>
             </div>
             <div class="card">
@@ -219,9 +220,10 @@
                 <h2>Добавить сеанс</h2>
                 <form id="sessionForm">
                     <div class="form-grid">
-                        <div><label>Фильм *</label><select id="sMovie" required></select></div>
+                        <div><label>Фильм *</label><select id="sMovie" required onchange="updateSessionEndTimePreview()"></select></div>
                         <div><label>Зал *</label><select id="sHall" required onchange="loadSessionHallPreview()"></select></div>
-                        <div><label>Дата и время начала *</label><input type="datetime-local" id="sStart" required></div>
+                        <div><label>Дата и время начала *</label><input type="datetime-local" id="sStart" required oninput="updateSessionEndTimePreview()"></div>
+                        <div><label>Время окончания (авто)</label><input type="text" id="sEndTimePreview" readonly placeholder="Рассчитается автоматически" style="background:#f9fafb; color:var(--muted);"></div>
                         <div><label>Формат</label>
                             <select id="sFormat">
                                 <option value="2D">2D</option>
@@ -252,7 +254,7 @@
                 </div>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>ID</th><th>Фильм</th><th>Зал</th><th>Начало</th><th>Формат</th><th>Цена</th><th>Действия</th></tr></thead>
+                        <thead><tr><th>ID</th><th>Фильм</th><th>Зал</th><th>Начало</th><th>Окончание</th><th>Формат</th><th>Цена</th><th>Действия</th></tr></thead>
                         <tbody id="sessionsTableBody"></tbody>
                     </table>
                 </div>
@@ -266,10 +268,10 @@
                 <form id="hallForm">
                     <div class="form-grid">
                         <div><label>Название зала *</label><input id="hName" required placeholder="Например: Зал 1 (IMAX)"></div>
-                        <div><label>Рядов *</label><input type="number" id="hRows" min="1" max="25" value="6" required></div>
-                        <div><label>Мест в ряду *</label><input type="number" id="hSeats" min="1" max="30" value="10" required></div>
+                        <div><label>Рядов *</label><input type="number" id="hRows" min="1" max="25" value="6" required onchange="buildHallBuilderGrid()"></div>
+                        <div><label>Мест в ряду *</label><input type="number" id="hSeats" min="1" max="30" value="10" required onchange="buildHallBuilderGrid()"></div>
                         <div style="display:flex; align-items:end;">
-                            <button type="button" class="btn-secondary" onclick="buildHallBuilderGrid()">Построить сетку</button>
+                            <button type="button" class="btn-secondary" onclick="buildHallBuilderGrid()">Применить размер</button>
                         </div>
                     </div>
 
@@ -356,10 +358,15 @@
     let cachedMovies = [];
     let cachedGenres = [];
     let selectedGenreIds = new Set();
+    let isMovieFormDirty = false;
 
-    // Конструктор зала
+    // Конструктор зала и перетаскивание мышью (ЛКМ)
     let hallBrush = "STANDARD";
-    let hallGridData = []; // матрица [row][col] = "STANDARD" | "VIP" | "EMPTY"
+    let hallGridData = [];
+    let isMouseDown = false;
+    let sessionDragTargetVip = true;
+
+    document.addEventListener("mouseup", () => { isMouseDown = false; });
 
     // VIP места при создании сеанса
     let sessionHallSeats = [];
@@ -433,11 +440,13 @@
         selectedGenreIds.add(id);
         genreSearchEl.value = "";
         genreSugEl.classList.add("hidden");
+        isMovieFormDirty = true;
         renderSelectedGenres();
     }
 
     function removeSelectedGenre(id) {
         selectedGenreIds.delete(id);
+        isMovieFormDirty = true;
         renderSelectedGenres();
     }
 
@@ -553,6 +562,16 @@
         const options = cachedMovies.map(m => `<option value="${m.id}">${m.title}</option>`).join("");
         document.getElementById("sMovie").innerHTML = options;
         document.getElementById("filterSessionMovie").innerHTML = options;
+        updateSessionEndTimePreview();
+    }
+
+    document.getElementById("movieForm").addEventListener("input", () => { isMovieFormDirty = true; });
+
+    function confirmClearMovieForm() {
+        if (isMovieFormDirty && !confirm("Есть несохранённые изменения. Очистить форму?")) {
+            return;
+        }
+        resetMovieForm();
     }
 
     function editMovie(id) {
@@ -576,6 +595,7 @@
         });
         renderSelectedGenres();
         document.getElementById("cancelMovieEditBtn").classList.remove("hidden");
+        isMovieFormDirty = false;
     }
 
     function resetMovieForm() {
@@ -586,6 +606,7 @@
         selectedGenreIds.clear();
         renderSelectedGenres();
         descEl.style.height = "70px";
+        isMovieFormDirty = false;
     }
 
     document.getElementById("movieForm").addEventListener("submit", async (e) => {
@@ -660,7 +681,9 @@
                     html += `<div class="seat-cell placeholder"></div>`;
                 } else {
                     const isVip = sessionVipSeatIds.has(seat.id);
-                    html += `<div class="seat-cell ${isVip ? "vip" : ""}" onclick="toggleSessionVip(${seat.id})">${seat.seatNumber}</div>`;
+                    html += `<div class="seat-cell ${isVip ? "vip" : ""}" data-seat-id="${seat.id}"
+                        onmousedown="event.preventDefault(); isMouseDown=true; startSessionVipDrag(${seat.id}, this)"
+                        onmouseenter="if(isMouseDown) applySessionVipDrag(${seat.id}, this)">${seat.seatNumber}</div>`;
                 }
             }
             html += `</div>`;
@@ -668,10 +691,33 @@
         container.innerHTML = html;
     }
 
-    function toggleSessionVip(seatId) {
-        if (sessionVipSeatIds.has(seatId)) sessionVipSeatIds.delete(seatId);
-        else sessionVipSeatIds.add(seatId);
-        renderSessionHallPreview();
+    function startSessionVipDrag(seatId, el) {
+        sessionDragTargetVip = !sessionVipSeatIds.has(seatId);
+        applySessionVipDrag(seatId, el);
+    }
+
+    function applySessionVipDrag(seatId, el) {
+        if (sessionDragTargetVip) {
+            sessionVipSeatIds.add(seatId);
+            el.classList.add("vip");
+        } else {
+            sessionVipSeatIds.delete(seatId);
+            el.classList.remove("vip");
+        }
+    }
+
+    function updateSessionEndTimePreview() {
+        const movieId = Number(document.getElementById("sMovie").value);
+        const startVal = document.getElementById("sStart").value;
+        const outEl = document.getElementById("sEndTimePreview");
+        const movie = cachedMovies.find(m => m.id === movieId);
+        if (!movie || !startVal) { outEl.value = ""; return; }
+
+        const startDate = new Date(startVal);
+        if (isNaN(startDate.getTime())) { outEl.value = ""; return; }
+        const endDate = new Date(startDate.getTime() + movie.duration * 60000);
+        const pad = n => String(n).padStart(2, "0");
+        outEl.value = `${pad(endDate.getDate())}.${pad(endDate.getMonth() + 1)}.${endDate.getFullYear()} ${pad(endDate.getHours())}:${pad(endDate.getMinutes())}`;
     }
 
     async function loadSessions() {
@@ -684,6 +730,7 @@
                 <td>${s.movieTitle}</td>
                 <td>${s.hallName}</td>
                 <td>${s.startTime.replace("T", " ").slice(0, 16)}</td>
+                <td>${s.endTime ? s.endTime.replace("T", " ").slice(0, 16) : "-"}</td>
                 <td>${s.format}</td>
                 <td>${s.price} ₽</td>
                 <td><button class="btn-danger" onclick="deleteSession(${s.id})">Удалить</button></td>
@@ -729,9 +776,22 @@
     function buildHallBuilderGrid() {
         const rows = Math.max(1, Math.min(25, Number(document.getElementById("hRows").value) || 6));
         const cols = Math.max(1, Math.min(30, Number(document.getElementById("hSeats").value) || 10));
-        hallGridData = Array.from({ length: rows }, () => Array.from({ length: cols }, () => "STANDARD"));
+        const prev = hallGridData;
+        hallGridData = Array.from({ length: rows }, (_, r) =>
+            Array.from({ length: cols }, (_, c) => (prev[r] && prev[r][c]) ? prev[r][c] : "STANDARD")
+        );
         renderHallBuilderGrid();
     }
+
+    // Запрет случайной отправки формы по Enter в полях размеров зала
+    ["hRows", "hSeats"].forEach(id => {
+        document.getElementById(id).addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                buildHallBuilderGrid();
+            }
+        });
+    });
 
     function renderHallBuilderGrid() {
         const rows = hallGridData.length;
@@ -750,7 +810,9 @@
                 if (type !== "EMPTY") activeSeats++;
                 const cls = type === "VIP" ? "vip" : (type === "EMPTY" ? "empty" : "");
                 const label = type === "EMPTY" ? "×" : (c + 1);
-                html += `<div class="seat-cell ${cls}" onclick="paintCell(${r},${c})">${label}</div>`;
+                html += `<div class="seat-cell ${cls}"
+                    onmousedown="event.preventDefault(); isMouseDown=true; paintCell(${r},${c}, this, ${c + 1})"
+                    onmouseenter="if(isMouseDown) paintCell(${r},${c}, this, ${c + 1})">${label}</div>`;
             }
             html += `</div>`;
         }
@@ -758,7 +820,18 @@
         document.getElementById("hallCapacityPreview").textContent = "Посадочных мест: " + activeSeats;
     }
 
-    function paintCell(r, c) { hallGridData[r][c] = hallBrush; renderHallBuilderGrid(); }
+    function paintCell(r, c, el, seatNum) {
+        hallGridData[r][c] = hallBrush;
+        if (el) {
+            el.className = "seat-cell " + (hallBrush === "VIP" ? "vip" : (hallBrush === "EMPTY" ? "empty" : ""));
+            el.textContent = hallBrush === "EMPTY" ? "×" : seatNum;
+            let activeSeats = 0;
+            hallGridData.forEach(row => row.forEach(t => { if (t !== "EMPTY") activeSeats++; }));
+            document.getElementById("hallCapacityPreview").textContent = "Посадочных мест: " + activeSeats;
+        } else {
+            renderHallBuilderGrid();
+        }
+    }
     function paintRow(r) { hallGridData[r] = hallGridData[r].map(() => hallBrush); renderHallBuilderGrid(); }
     function paintColumn(c) { hallGridData.forEach(row => row[c] = hallBrush); renderHallBuilderGrid(); }
 
