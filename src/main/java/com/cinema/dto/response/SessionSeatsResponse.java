@@ -20,6 +20,7 @@ public class SessionSeatsResponse {
     private String movieTitle;
     private Long hallId;
     private String hallName;
+    private String cinemaName;
     private LocalDateTime startTime;
     private BigDecimal basePrice;
     private String format;

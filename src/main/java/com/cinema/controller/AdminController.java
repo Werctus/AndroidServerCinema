@@ -1,15 +1,19 @@
 package com.cinema.controller;
 
+import com.cinema.dto.request.CinemaRequest;
 import com.cinema.dto.request.HallRequest;
+import com.cinema.dto.response.CinemaResponse;
 import com.cinema.dto.response.GenreResponse;
 import com.cinema.dto.response.HallResponse;
 import com.cinema.dto.response.UserResponse;
+import com.cinema.entity.Cinema;
 import com.cinema.entity.Genre;
 import com.cinema.entity.Hall;
 import com.cinema.entity.Seat;
 import com.cinema.entity.User;
 import com.cinema.entity.UserRole;
 import com.cinema.exception.BusinessLogicException;
+import com.cinema.repository.CinemaRepository;
 import com.cinema.repository.GenreRepository;
 import com.cinema.repository.HallRepository;
 import com.cinema.repository.UserRepository;
@@ -35,6 +39,53 @@ public class AdminController {
     private final UserRepository userRepository;
     private final GenreRepository genreRepository;
     private final HallRepository hallRepository;
+    private final CinemaRepository cinemaRepository;
+
+    // --- Справочник кинотеатров ---
+
+    @GetMapping("/cinemas")
+    public ResponseEntity<List<CinemaResponse>> getAllCinemas() {
+        List<CinemaResponse> cinemas = cinemaRepository.findAll().stream()
+                .map(c -> CinemaResponse.builder()
+                        .id(c.getId())
+                        .name(c.getName())
+                        .address(c.getAddress())
+                        .latitude(c.getLatitude())
+                        .longitude(c.getLongitude())
+                        .phone(c.getPhone())
+                        .build())
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(cinemas);
+    }
+
+    @PostMapping("/cinemas")
+    public ResponseEntity<CinemaResponse> createCinema(@Valid @RequestBody CinemaRequest request) {
+        Cinema cinema = Cinema.builder()
+                .name(request.getName().trim())
+                .address(request.getAddress().trim())
+                .latitude(request.getLatitude())
+                .longitude(request.getLongitude())
+                .phone(request.getPhone())
+                .build();
+        Cinema saved = cinemaRepository.save(cinema);
+        return ResponseEntity.status(HttpStatus.CREATED).body(CinemaResponse.builder()
+                .id(saved.getId())
+                .name(saved.getName())
+                .address(saved.getAddress())
+                .latitude(saved.getLatitude())
+                .longitude(saved.getLongitude())
+                .phone(saved.getPhone())
+                .build());
+    }
+
+    @DeleteMapping("/cinemas/{id}")
+    public ResponseEntity<Void> deleteCinema(@PathVariable Long id) {
+        if (!cinemaRepository.existsById(id)) {
+            throw new BusinessLogicException("Кинотеатр не найден");
+        }
+        cinemaRepository.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
 
     // --- Управление пользователями ---
 
@@ -132,6 +183,11 @@ public class AdminController {
         Hall hall = new Hall(request.getName(), 0);
         hall.setDescription(request.getDescription());
         hall.setIsActive(true);
+        if (request.getCinemaId() != null) {
+            Cinema cinema = cinemaRepository.findById(request.getCinemaId())
+                    .orElseThrow(() -> new BusinessLogicException("Кинотеатр не найден"));
+            hall.setCinema(cinema);
+        }
 
         List<Seat> seats = new ArrayList<>();
         if (request.getSeats() != null && !request.getSeats().isEmpty()) {
@@ -182,6 +238,13 @@ public class AdminController {
 
         hall.setName(request.getName());
         hall.setDescription(request.getDescription());
+        if (request.getCinemaId() != null) {
+            Cinema cinema = cinemaRepository.findById(request.getCinemaId())
+                    .orElseThrow(() -> new BusinessLogicException("Кинотеатр не найден"));
+            hall.setCinema(cinema);
+        } else {
+            hall.setCinema(null);
+        }
 
         if (request.getSeats() != null && !request.getSeats().isEmpty()) {
             List<Seat> existingSeats = hall.getSeats();
@@ -244,6 +307,8 @@ public class AdminController {
                 .capacity(hall.getCapacity())
                 .description(hall.getDescription())
                 .isActive(hall.getIsActive())
+                .cinemaId(hall.getCinema() != null ? hall.getCinema().getId() : null)
+                .cinemaName(hall.getCinema() != null ? hall.getCinema().getName() : null)
                 .build();
     }
 }

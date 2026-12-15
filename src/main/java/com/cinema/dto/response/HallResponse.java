@@ -15,4 +15,6 @@ public class HallResponse {
     private Integer capacity;
     private String description;
     private Boolean isActive;
+    private Long cinemaId;
+    private String cinemaName;
 }

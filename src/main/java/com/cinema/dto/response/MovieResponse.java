@@ -16,5 +16,8 @@ public class MovieResponse {
     private LocalDate endDate;
     private String description;
     private String posterUrl;
+    private String trailerUrl;
+    private Double averageRating;
+    private Long ratingCount;
     private Set<String> genres; // Отдаем только названия жанров
 }

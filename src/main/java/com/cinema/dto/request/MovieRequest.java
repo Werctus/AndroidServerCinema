@@ -21,6 +21,7 @@ public class MovieRequest {
     private LocalDate endDate;
     private String description;
     private String posterUrl;
+    private String trailerUrl;
 
     // ID жанров, которые нужно привязать
     private Set<Long> genreIds;

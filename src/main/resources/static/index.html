@@ -163,6 +163,7 @@
             <button class="tab-btn active" data-tab="movies" onclick="switchTab('movies')">Фильмы</button>
             <button class="tab-btn" data-tab="sessions" onclick="switchTab('sessions')">Сеансы</button>
             <button class="tab-btn admin-only" data-tab="halls" onclick="switchTab('halls')">Залы</button>
+            <button class="tab-btn admin-only" data-tab="cinemas" onclick="switchTab('cinemas')">Кинотеатры</button>
             <button class="tab-btn admin-only" data-tab="genres" onclick="switchTab('genres')">Жанры</button>
             <button class="tab-btn admin-only" data-tab="users" onclick="switchTab('users')">Пользователи</button>
             <button class="tab-btn admin-only" data-tab="reports" onclick="switchTab('reports')">Отчёты (Excel / PDF)</button>
@@ -181,6 +182,7 @@
                         <div><label>Дата выхода</label><input type="date" id="mRelease"></div>
                         <div><label>Дата окончания</label><input type="date" id="mEnd"></div>
                         <div><label>URL постера</label><input id="mPoster" placeholder="https://..."></div>
+                        <div><label>URL трейлера</label><input id="mTrailer" placeholder="https://youtube.com/..."></div>
                     </div>
 
                     <div style="margin-bottom: 14px;">
@@ -270,6 +272,7 @@
                 <form id="hallForm">
                     <input type="hidden" id="editHallId">
                     <div class="form-grid">
+                        <div><label>Кинотеатр</label><select id="hCinema"></select></div>
                         <div><label>Название зала *</label><input id="hName" required placeholder="Например: Зал 1 (IMAX)"></div>
                         <div><label>Рядов *</label><input type="number" id="hRows" min="1" max="25" value="6" required onchange="buildHallBuilderGrid()"></div>
                         <div><label>Мест в ряду *</label><input type="number" id="hSeats" min="1" max="30" value="10" required onchange="buildHallBuilderGrid()"></div>
@@ -299,8 +302,34 @@
                 <h2>Справочник залов</h2>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>Название</th><th>Вместимость</th><th>Статус</th><th>Действия</th></tr></thead>
+                        <thead><tr><th>Название</th><th>Кинотеатр</th><th>Вместимость</th><th>Статус</th><th>Действия</th></tr></thead>
                         <tbody id="hallsTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Вкладка: Кинотеатры (ADMIN) -->
+        <div id="tab-cinemas" class="tab-panel hidden">
+            <div class="card">
+                <h2>Добавить кинотеатр</h2>
+                <form id="cinemaForm">
+                    <div class="form-grid">
+                        <div><label>Название *</label><input id="cName" required placeholder="Кинотеатр Мир"></div>
+                        <div><label>Адрес *</label><input id="cAddress" required placeholder="г. Муром, ул. Ленина, 10"></div>
+                        <div><label>Широта (Latitude) *</label><input type="text" inputmode="decimal" id="cLat" required placeholder="55.316764"></div>
+                        <div><label>Долгота (Longitude) *</label><input type="text" inputmode="decimal" id="cLon" required placeholder="42.179501"></div>
+                        <div><label>Телефон</label><input id="cPhone" placeholder="+7 (900) 000-00-00"></div>
+                    </div>
+                    <button type="submit" class="btn-primary">Добавить кинотеатр</button>
+                </form>
+            </div>
+            <div class="card">
+                <h2>Список кинотеатров</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Название</th><th>Адрес</th><th>Координаты</th><th>Телефон</th><th>Действия</th></tr></thead>
+                        <tbody id="cinemasTableBody"></tbody>
                     </table>
                 </div>
             </div>
@@ -381,7 +410,7 @@
     function getToken() { return localStorage.getItem(TOKEN_KEY); }
     function getUser() { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; } }
 
-    async function apiFetch(url, options = {}) {
+    async function apiFetch(url, options = {}, isRetry = false) {
         const headers = options.headers || {};
         const token = getToken();
         if (token) headers["Authorization"] = "Bearer " + token;
@@ -389,12 +418,51 @@
             headers["Content-Type"] = "application/json";
         }
         const res = await fetch(url, { ...options, headers });
+
+        // Автообновление access token при 401
+        if (res.status === 401 && !isRetry && !url.startsWith("/api/auth/")) {
+            const user = getUser();
+            if (user && user.refreshToken) {
+                try {
+                    const refRes = await fetch("/api/auth/refresh", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ refreshToken: user.refreshToken })
+                    });
+                    if (refRes.ok) {
+                        const newData = await refRes.json();
+                        localStorage.setItem(TOKEN_KEY, newData.token);
+                        localStorage.setItem(USER_KEY, JSON.stringify(newData));
+                        return apiFetch(url, options, true);
+                    }
+                } catch {}
+            }
+            localStorage.removeItem(TOKEN_KEY);
+            localStorage.removeItem(USER_KEY);
+            document.getElementById("appView").classList.add("hidden");
+            document.getElementById("loginView").classList.remove("hidden");
+            const errBox = document.getElementById("loginError");
+            errBox.textContent = "Сессия истекла. Пожалуйста, войдите снова.";
+            errBox.classList.remove("hidden");
+            throw new Error("Сессия истекла. Выполните вход заново.");
+        }
+
         if (!res.ok) {
             let msg = "Ошибка сервера (" + res.status + ")";
             try {
                 const err = await res.json();
-                msg = err.message || err.error || msg;
+                if (err.message) {
+                    msg = err.message;
+                } else if (err.error) {
+                    msg = err.error;
+                } else {
+                    const fieldMsgs = Object.values(err).filter(v => typeof v === "string");
+                    if (fieldMsgs.length) msg = fieldMsgs.join("; ");
+                }
             } catch {}
+            if (res.status === 403 && msg.startsWith("Ошибка сервера")) {
+                msg = "Доступ запрещён (403): недостаточно прав или сессия устарела. Попробуйте выйти и войти снова.";
+            }
             throw new Error(msg);
         }
         const contentType = res.headers.get("content-type") || "";
@@ -528,6 +596,7 @@
         if (isAdmin) {
             buildHallBuilderGrid();
             await loadHallsAdmin();
+            await loadCinemasAdmin();
             await loadUsers();
         }
     }
@@ -589,6 +658,7 @@
         document.getElementById("mRelease").value = m.releaseDate || "";
         document.getElementById("mEnd").value = m.endDate || "";
         document.getElementById("mPoster").value = m.posterUrl || "";
+        document.getElementById("mTrailer").value = m.trailerUrl || "";
         descEl.value = m.description || "";
         autoResizeTextarea(descEl);
 
@@ -623,6 +693,7 @@
             releaseDate: document.getElementById("mRelease").value || null,
             endDate: document.getElementById("mEnd").value || null,
             posterUrl: document.getElementById("mPoster").value.trim() || null,
+            trailerUrl: document.getElementById("mTrailer").value.trim() || null,
             description: descEl.value.trim() || null,
             genreIds: Array.from(selectedGenreIds)
         };
@@ -652,7 +723,7 @@
     async function loadHallsForManager() {
         const halls = await apiFetch("/api/manager/halls");
         document.getElementById("sHall").innerHTML = halls.map(h =>
-            `<option value="${h.id}">${h.name} (${h.capacity} мест)</option>`
+            `<option value="${h.id}">${h.cinemaName ? h.cinemaName + " — " : ""}${h.name} (${h.capacity} мест)</option>`
         ).join("");
         await loadSessionHallPreview();
     }
@@ -885,6 +956,7 @@
         document.getElementById("hallsTableBody").innerHTML = cachedHallsAdmin.map(h => `
             <tr>
                 <td><b>${h.name}</b></td>
+                <td>${h.cinemaName || "-"}</td>
                 <td>${h.capacity}</td>
                 <td>${h.isActive ? "Активен" : "Отключён"}</td>
                 <td>
@@ -901,6 +973,7 @@
         const seats = await apiFetch(`/api/manager/halls/${id}/seats`);
         document.getElementById("editHallId").value = h.id;
         document.getElementById("hallFormTitle").textContent = "Редактировать зал «" + h.name + "»";
+        document.getElementById("hCinema").value = h.cinemaId || "";
         document.getElementById("hName").value = h.name;
 
         const maxRow = seats.length ? Math.max(...seats.map(s => s.rowNumber)) : 6;
@@ -940,8 +1013,10 @@
                 }
             });
         });
+        const cinemaVal = document.getElementById("hCinema").value;
         const payload = {
             name: document.getElementById("hName").value.trim(),
+            cinemaId: cinemaVal ? Number(cinemaVal) : null,
             rowsCount: hallGridData.length,
             seatsPerRow: hallGridData[0]?.length || 1,
             seats
@@ -966,6 +1041,54 @@
             showAlert("Статус зала изменён");
             await loadHallsAdmin();
             await loadHallsForManager();
+        } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function loadCinemasAdmin() {
+        const cinemas = await apiFetch("/api/admin/cinemas");
+        document.getElementById("hCinema").innerHTML =
+            `<option value="">— Без привязки —</option>` +
+            cinemas.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+        document.getElementById("cinemasTableBody").innerHTML = cinemas.map(c => `
+            <tr>
+                <td><b>${c.name}</b></td>
+                <td>${c.address}</td>
+                <td>${c.latitude}, ${c.longitude}</td>
+                <td>${c.phone || "-"}</td>
+                <td><button class="btn-danger" onclick="deleteCinema(${c.id})">Удалить</button></td>
+            </tr>
+        `).join("");
+    }
+
+    document.getElementById("cinemaForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const lat = Number(document.getElementById("cLat").value.trim().replace(",", "."));
+        const lon = Number(document.getElementById("cLon").value.trim().replace(",", "."));
+        if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+            showAlert("Некорректные координаты. Укажите широту (-90..90) и долготу (-180..180), например: 55.316764 и 42.179501", true);
+            return;
+        }
+        const payload = {
+            name: document.getElementById("cName").value.trim(),
+            address: document.getElementById("cAddress").value.trim(),
+            latitude: lat,
+            longitude: lon,
+            phone: document.getElementById("cPhone").value.trim() || null
+        };
+        try {
+            await apiFetch("/api/admin/cinemas", { method: "POST", body: JSON.stringify(payload) });
+            showAlert("Кинотеатр добавлен");
+            document.getElementById("cinemaForm").reset();
+            await loadCinemasAdmin();
+        } catch (err) { showAlert(err.message, true); }
+    });
+
+    async function deleteCinema(id) {
+        if (!confirm("Удалить выбранный кинотеатр?")) return;
+        try {
+            await apiFetch("/api/admin/cinemas/" + id, { method: "DELETE" });
+            showAlert("Кинотеатр удалён");
+            await loadCinemasAdmin();
         } catch (err) { showAlert(err.message, true); }
     }
 

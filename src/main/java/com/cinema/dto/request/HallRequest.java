@@ -23,6 +23,8 @@ public class HallRequest {
 
     private String description;
 
+    private Long cinemaId;
+
     // Номера рядов с VIP-местами (для упрощённого создания)
     private Set<Integer> vipRows;
 

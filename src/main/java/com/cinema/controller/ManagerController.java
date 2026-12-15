@@ -41,6 +41,8 @@ public class ManagerController {
                         .capacity(h.getCapacity())
                         .description(h.getDescription())
                         .isActive(h.getIsActive())
+                        .cinemaId(h.getCinema() != null ? h.getCinema().getId() : null)
+                        .cinemaName(h.getCinema() != null ? h.getCinema().getName() : null)
                         .build())
                 .collect(Collectors.toList());
         return ResponseEntity.ok(halls);

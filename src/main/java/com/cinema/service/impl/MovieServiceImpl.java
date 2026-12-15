@@ -6,6 +6,7 @@ import com.cinema.entity.Genre;
 import com.cinema.entity.Movie;
 import com.cinema.exception.BusinessLogicException;
 import com.cinema.repository.GenreRepository;
+import com.cinema.repository.MovieRatingRepository;
 import com.cinema.repository.MovieRepository;
 import com.cinema.service.MovieService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class MovieServiceImpl implements MovieService {
 
     private final MovieRepository movieRepository;
     private final GenreRepository genreRepository;
+    private final MovieRatingRepository movieRatingRepository;
 
     @Override
     @Transactional
@@ -80,6 +82,7 @@ public class MovieServiceImpl implements MovieService {
         movie.setEndDate(request.getEndDate());
         movie.setDescription(request.getDescription());
         movie.setPosterUrl(request.getPosterUrl());
+        movie.setTrailerUrl(request.getTrailerUrl());
 
         // Обработка жанров: загружаем из БД по ID
         if (request.getGenreIds() != null && !request.getGenreIds().isEmpty()) {
@@ -99,6 +102,10 @@ public class MovieServiceImpl implements MovieService {
                 .map(Genre::getName)
                 .collect(Collectors.toSet());
 
+        Double avg = movieRatingRepository.findAverageScoreByMovieId(movie.getId());
+        long count = movieRatingRepository.countByMovieId(movie.getId());
+        Double roundedAvg = avg != null ? Math.round(avg * 10.0) / 10.0 : null;
+
         return MovieResponse.builder()
                 .id(movie.getId())
                 .title(movie.getTitle())
@@ -108,6 +115,9 @@ public class MovieServiceImpl implements MovieService {
                 .endDate(movie.getEndDate())
                 .description(movie.getDescription())
                 .posterUrl(movie.getPosterUrl())
+                .trailerUrl(movie.getTrailerUrl())
+                .averageRating(roundedAvg)
+                .ratingCount(count)
                 .genres(genreNames)
                 .build();
     }

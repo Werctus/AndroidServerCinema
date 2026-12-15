@@ -39,6 +39,8 @@ public class Movie {
 
     private String posterUrl;
 
+    private String trailerUrl;
+
     // Связь многие-ко-многим с жанрами
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(

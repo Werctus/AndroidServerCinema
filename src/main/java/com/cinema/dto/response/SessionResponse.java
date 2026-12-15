@@ -14,6 +14,7 @@ public class SessionResponse {
     private String movieTitle;
     private Long hallId;
     private String hallName;
+    private String cinemaName;
     private LocalDateTime startTime; // Начало сеанса
     private LocalDateTime endTime;   // Окончание сеанса
     private BigDecimal price;
