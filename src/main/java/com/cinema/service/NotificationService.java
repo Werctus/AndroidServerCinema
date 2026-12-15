@@ -12,6 +12,9 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -44,6 +47,56 @@ public class NotificationService {
             // Логируем ошибку, но НЕ выбрасываем исключение,
             // чтобы не ломать транзакцию создания брони
             log.error("Ошибка отправки email для брони #{}: {}", booking.getId(), e.getMessage());
+        }
+    }
+
+    @Async
+    public void sendBookingCancellation(
+            String toEmail,
+            Long bookingId,
+            String movieTitle,
+            String hallName,
+            LocalDateTime startTime,
+            BigDecimal totalAmount) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+
+            helper.setTo(toEmail);
+            helper.setSubject("Отмена бронирования билетов #" + bookingId);
+
+            String htmlContent = """
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                    <h2 style="color: #6b7280;">Бронирование отменено</h2>
+                    <p>Ваша бронь #%d была отменена, а выбранные места освобождены.</p>
+
+                    <div style="background: #f5f5f5; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                        <p><strong>Фильм:</strong> %s</p>
+                        <p><strong>Зал:</strong> %s</p>
+                        <p><strong>Дата и время:</strong> %s</p>
+                        <p><strong>Сумма брони:</strong> %.2f ₽</p>
+                    </div>
+
+                    <p style="color: #666; font-size: 12px; margin-top: 30px;">
+                        Если отмена была выполнена по ошибке, вы можете оформить новое бронирование в приложении.
+                    </p>
+                </div>
+                """.formatted(
+                    bookingId,
+                    movieTitle != null ? movieTitle : "—",
+                    hallName != null ? hallName : "—",
+                    startTime != null ? startTime : "—",
+                    totalAmount != null ? totalAmount : BigDecimal.ZERO
+            );
+
+            helper.setText(htmlContent, true);
+            mailSender.send(message);
+            log.info("Уведомление об отмене брони #{} успешно отправлено на {}", bookingId, toEmail);
+        } catch (MessagingException e) {
+            log.error("Ошибка отправки email об отмене брони #{}: {}", bookingId, e.getMessage());
         }
     }
 

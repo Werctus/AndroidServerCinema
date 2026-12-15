@@ -154,6 +154,26 @@ public class BookingServiceImpl implements BookingService {
 
         booking.setStatus(BookingStatus.CANCELLED);
         bookingRepository.save(booking);
+
+        try {
+            String email = booking.getUser() != null ? booking.getUser().getEmail() : null;
+            String movieTitle = booking.getSession() != null && booking.getSession().getMovie() != null
+                    ? booking.getSession().getMovie().getTitle() : null;
+            String hallName = booking.getSession() != null && booking.getSession().getHall() != null
+                    ? booking.getSession().getHall().getName() : null;
+            LocalDateTime startTime = booking.getSession() != null ? booking.getSession().getStartTime() : null;
+
+            notificationService.sendBookingCancellation(
+                    email,
+                    booking.getId(),
+                    movieTitle,
+                    hallName,
+                    startTime,
+                    booking.getTotalAmount()
+            );
+        } catch (Exception e) {
+            System.err.println("Ошибка отправки email об отмене: " + e.getMessage());
+        }
     }
 
     @Override
@@ -254,6 +274,26 @@ public class BookingServiceImpl implements BookingService {
 
         booking.setStatus(BookingStatus.CANCELLED);
         bookingRepository.save(booking);
+
+        try {
+            String email = booking.getUser() != null ? booking.getUser().getEmail() : null;
+            String movieTitle = booking.getSession() != null && booking.getSession().getMovie() != null
+                    ? booking.getSession().getMovie().getTitle() : null;
+            String hallName = booking.getSession() != null && booking.getSession().getHall() != null
+                    ? booking.getSession().getHall().getName() : null;
+            LocalDateTime startTime = booking.getSession() != null ? booking.getSession().getStartTime() : null;
+
+            notificationService.sendBookingCancellation(
+                    email,
+                    booking.getId(),
+                    movieTitle,
+                    hallName,
+                    startTime,
+                    booking.getTotalAmount()
+            );
+        } catch (Exception e) {
+            System.err.println("Ошибка отправки email об отмене: " + e.getMessage());
+        }
     }
 
     @Override

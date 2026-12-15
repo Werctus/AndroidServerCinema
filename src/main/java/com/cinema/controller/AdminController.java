@@ -13,9 +13,12 @@ import com.cinema.entity.Seat;
 import com.cinema.entity.User;
 import com.cinema.entity.UserRole;
 import com.cinema.exception.BusinessLogicException;
+import com.cinema.repository.BookingRepository;
 import com.cinema.repository.CinemaRepository;
 import com.cinema.repository.GenreRepository;
 import com.cinema.repository.HallRepository;
+import com.cinema.repository.MovieRatingRepository;
+import com.cinema.repository.RefreshTokenRepository;
 import com.cinema.repository.UserRepository;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +43,9 @@ public class AdminController {
     private final GenreRepository genreRepository;
     private final HallRepository hallRepository;
     private final CinemaRepository cinemaRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final MovieRatingRepository movieRatingRepository;
+    private final BookingRepository bookingRepository;
 
     // --- Справочник кинотеатров ---
 
@@ -69,6 +75,29 @@ public class AdminController {
                 .build();
         Cinema saved = cinemaRepository.save(cinema);
         return ResponseEntity.status(HttpStatus.CREATED).body(CinemaResponse.builder()
+                .id(saved.getId())
+                .name(saved.getName())
+                .address(saved.getAddress())
+                .latitude(saved.getLatitude())
+                .longitude(saved.getLongitude())
+                .phone(saved.getPhone())
+                .build());
+    }
+
+    @PutMapping("/cinemas/{id}")
+    public ResponseEntity<CinemaResponse> updateCinema(
+            @PathVariable Long id,
+            @Valid @RequestBody CinemaRequest request) {
+        Cinema cinema = cinemaRepository.findById(id)
+                .orElseThrow(() -> new BusinessLogicException("Кинотеатр не найден"));
+        cinema.setName(request.getName().trim());
+        cinema.setAddress(request.getAddress().trim());
+        cinema.setLatitude(request.getLatitude());
+        cinema.setLongitude(request.getLongitude());
+        cinema.setPhone(request.getPhone());
+
+        Cinema saved = cinemaRepository.save(cinema);
+        return ResponseEntity.ok(CinemaResponse.builder()
                 .id(saved.getId())
                 .name(saved.getName())
                 .address(saved.getAddress())
@@ -129,6 +158,7 @@ public class AdminController {
     }
 
     @DeleteMapping("/users/{id}")
+    @Transactional
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new BusinessLogicException("Пользователь не найден"));
@@ -137,6 +167,12 @@ public class AdminController {
             throw new BusinessLogicException("Нельзя удалить единственного администратора системы");
         }
 
+        if (!bookingRepository.findByUserIdOrderByCreatedAtDesc(id).isEmpty()) {
+            throw new BusinessLogicException("Нельзя удалить пользователя, у которого есть бронирования");
+        }
+
+        refreshTokenRepository.deleteAllByUserId(id);
+        movieRatingRepository.deleteAllByUserId(id);
         userRepository.delete(user);
         return ResponseEntity.noContent().build();
     }

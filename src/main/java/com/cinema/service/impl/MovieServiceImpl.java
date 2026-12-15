@@ -82,7 +82,7 @@ public class MovieServiceImpl implements MovieService {
         movie.setEndDate(request.getEndDate());
         movie.setDescription(request.getDescription());
         movie.setPosterUrl(request.getPosterUrl());
-        movie.setTrailerUrl(request.getTrailerUrl());
+        movie.setTrailerUrl(extractIframeSrcIfPresent(request.getTrailerUrl()));
 
         // Обработка жанров: загружаем из БД по ID
         if (request.getGenreIds() != null && !request.getGenreIds().isEmpty()) {
@@ -120,5 +120,19 @@ public class MovieServiceImpl implements MovieService {
                 .ratingCount(count)
                 .genres(genreNames)
                 .build();
+    }
+
+    private String extractIframeSrcIfPresent(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String trimmed = raw.trim();
+        if (trimmed.toLowerCase().contains("<iframe")) {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("src\\s*=\\s*[\"']([^\"']+)[\"']", java.util.regex.Pattern.CASE_INSENSITIVE)
+                    .matcher(trimmed);
+            if (m.find()) {
+                return m.group(1).replace("&amp;", "&");
+            }
+        }
+        return trimmed;
     }
 }

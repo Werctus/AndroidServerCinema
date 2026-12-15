@@ -37,8 +37,10 @@ public class Movie {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Column(columnDefinition = "TEXT")
     private String posterUrl;
 
+    @Column(columnDefinition = "TEXT")
     private String trailerUrl;
 
     // Связь многие-ко-многим с жанрами

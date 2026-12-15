@@ -182,7 +182,7 @@
                         <div><label>Дата выхода</label><input type="date" id="mRelease"></div>
                         <div><label>Дата окончания</label><input type="date" id="mEnd"></div>
                         <div><label>URL постера</label><input id="mPoster" placeholder="https://..."></div>
-                        <div><label>URL трейлера</label><input id="mTrailer" placeholder="https://youtube.com/..."></div>
+                        <div><label>URL или iframe трейлера</label><input type="text" id="mTrailer" placeholder="https://... или <iframe>"></div>
                     </div>
 
                     <div style="margin-bottom: 14px;">
@@ -312,8 +312,9 @@
         <!-- Вкладка: Кинотеатры (ADMIN) -->
         <div id="tab-cinemas" class="tab-panel hidden">
             <div class="card">
-                <h2>Добавить кинотеатр</h2>
+                <h2 id="cinemaFormTitle">Добавить кинотеатр</h2>
                 <form id="cinemaForm">
+                    <input type="hidden" id="cId">
                     <div class="form-grid">
                         <div><label>Название *</label><input id="cName" required placeholder="Кинотеатр Мир"></div>
                         <div><label>Адрес *</label><input id="cAddress" required placeholder="г. Муром, ул. Ленина, 10"></div>
@@ -321,7 +322,10 @@
                         <div><label>Долгота (Longitude) *</label><input type="text" inputmode="decimal" id="cLon" required placeholder="42.179501"></div>
                         <div><label>Телефон</label><input id="cPhone" placeholder="+7 (900) 000-00-00"></div>
                     </div>
-                    <button type="submit" class="btn-primary">Добавить кинотеатр</button>
+                    <div style="display:flex; gap:10px; align-items:center;">
+                        <button type="submit" id="cinemaSubmitBtn" class="btn-primary">Добавить кинотеатр</button>
+                        <button type="button" id="cinemaCancelBtn" class="btn-secondary hidden" onclick="resetCinemaForm()">Отмена</button>
+                    </div>
                 </form>
             </div>
             <div class="card">
@@ -683,6 +687,16 @@
         isMovieFormDirty = false;
     }
 
+    function extractTrailerSrc(raw) {
+        const val = (raw || "").trim();
+        if (!val) return null;
+        if (val.toLowerCase().includes("<iframe")) {
+            const m = val.match(/src\s*=\s*["']([^"']+)["']/i);
+            if (m && m[1]) return m[1].replace(/&amp;/g, "&");
+        }
+        return val;
+    }
+
     document.getElementById("movieForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const id = document.getElementById("editMovieId").value;
@@ -693,7 +707,7 @@
             releaseDate: document.getElementById("mRelease").value || null,
             endDate: document.getElementById("mEnd").value || null,
             posterUrl: document.getElementById("mPoster").value.trim() || null,
-            trailerUrl: document.getElementById("mTrailer").value.trim() || null,
+            trailerUrl: extractTrailerSrc(document.getElementById("mTrailer").value),
             description: descEl.value.trim() || null,
             genreIds: Array.from(selectedGenreIds)
         };
@@ -1044,8 +1058,11 @@
         } catch (err) { showAlert(err.message, true); }
     }
 
+    let cachedCinemas = [];
+
     async function loadCinemasAdmin() {
         const cinemas = await apiFetch("/api/admin/cinemas");
+        cachedCinemas = cinemas;
         document.getElementById("hCinema").innerHTML =
             `<option value="">— Без привязки —</option>` +
             cinemas.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
@@ -1055,9 +1072,35 @@
                 <td>${c.address}</td>
                 <td>${c.latitude}, ${c.longitude}</td>
                 <td>${c.phone || "-"}</td>
-                <td><button class="btn-danger" onclick="deleteCinema(${c.id})">Удалить</button></td>
+                <td style="white-space:nowrap;">
+                    <button class="btn-secondary" onclick="editCinema(${c.id})">Ред.</button>
+                    <button class="btn-danger" onclick="deleteCinema(${c.id})">Удалить</button>
+                </td>
             </tr>
         `).join("");
+    }
+
+    function editCinema(id) {
+        const c = cachedCinemas.find(item => item.id === id);
+        if (!c) return;
+        document.getElementById("cId").value = c.id;
+        document.getElementById("cName").value = c.name || "";
+        document.getElementById("cAddress").value = c.address || "";
+        document.getElementById("cLat").value = c.latitude ?? "";
+        document.getElementById("cLon").value = c.longitude ?? "";
+        document.getElementById("cPhone").value = c.phone || "";
+        document.getElementById("cinemaFormTitle").textContent = "Редактировать кинотеатр";
+        document.getElementById("cinemaSubmitBtn").textContent = "Сохранить изменения";
+        document.getElementById("cinemaCancelBtn").classList.remove("hidden");
+        document.getElementById("cinemaForm").scrollIntoView({ behavior: "smooth" });
+    }
+
+    function resetCinemaForm() {
+        document.getElementById("cinemaForm").reset();
+        document.getElementById("cId").value = "";
+        document.getElementById("cinemaFormTitle").textContent = "Добавить кинотеатр";
+        document.getElementById("cinemaSubmitBtn").textContent = "Добавить кинотеатр";
+        document.getElementById("cinemaCancelBtn").classList.add("hidden");
     }
 
     document.getElementById("cinemaForm").addEventListener("submit", async (e) => {
@@ -1075,11 +1118,18 @@
             longitude: lon,
             phone: document.getElementById("cPhone").value.trim() || null
         };
+        const editId = document.getElementById("cId").value;
         try {
-            await apiFetch("/api/admin/cinemas", { method: "POST", body: JSON.stringify(payload) });
-            showAlert("Кинотеатр добавлен");
-            document.getElementById("cinemaForm").reset();
+            if (editId) {
+                await apiFetch("/api/admin/cinemas/" + editId, { method: "PUT", body: JSON.stringify(payload) });
+                showAlert("Кинотеатр обновлён");
+            } else {
+                await apiFetch("/api/admin/cinemas", { method: "POST", body: JSON.stringify(payload) });
+                showAlert("Кинотеатр добавлен");
+            }
+            resetCinemaForm();
             await loadCinemasAdmin();
+            if (typeof loadHalls === "function") await loadHalls();
         } catch (err) { showAlert(err.message, true); }
     });
 

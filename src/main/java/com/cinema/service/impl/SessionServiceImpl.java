@@ -134,6 +134,7 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<SessionResponse> getSessionsByDate(LocalDate date) {
         return sessionRepository.findByStartTimeDate(date).stream()
                 .map(this::mapToResponse)
@@ -141,6 +142,7 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<SessionResponse> getSessionsByMovie(Long movieId) {
         return sessionRepository.findByMovieId(movieId).stream()
                 .map(this::mapToResponse)
@@ -148,6 +150,7 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<SessionResponse> getSessionsByMovieAndDate(Long movieId, LocalDate date) {
         return sessionRepository.findByMovieIdAndDate(movieId, date).stream()
                 .map(this::mapToResponse)
@@ -155,6 +158,7 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public SessionSeatsResponse getSessionSeats(Long sessionId) {
         Session session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new BusinessLogicException("Сеанс не найден"));
